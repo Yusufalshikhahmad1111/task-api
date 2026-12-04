@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel
 from typing import List, Optional
 from repository import TaskRepository
@@ -42,6 +42,49 @@ def health_check():
     """Returns `ok` if the server is alive."""
     return {"status": "ok"}
 
+@app.get(
+    "/public/info",
+    tags=["Public"],
+    summary="Public information",
+)
+def public_info():
+    return {
+        "message": "This is public information",
+        "authenticated": False,
+    }
+
+@app.get(
+    "/protected/profile",
+    tags=["Protected"],
+    summary="Protected user profile",
+)
+def protected_profile(
+    authorization: Optional[str] = Header(default=None),
+):
+    if not authorization:
+        raise HTTPException(
+            status_code=401,
+            detail="Authorization header is required",
+        )
+
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Bearer token is required",
+        )
+
+    token = authorization.removeprefix("Bearer ").strip()
+
+    if not token:
+        raise HTTPException(
+            status_code=401,
+            detail="Bearer token is required",
+        )
+
+    return {
+        "message": "Protected endpoint reached",
+        "authenticated": True,
+    }
 
 
 @app.get("/tasks", response_model=List[Task], tags=["Tasks"], summary="List all tasks")

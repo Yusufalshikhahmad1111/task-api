@@ -52,15 +52,7 @@ def public_info():
         "message": "This is public information",
         "authenticated": False,
     }
-
-@app.get(
-    "/protected/profile",
-    tags=["Protected"],
-    summary="Protected user profile",
-)
-def protected_profile(
-    authorization: Optional[str] = Header(default=None),
-):
+def verify_access_token(authorization: Optional[str]):
     if not authorization:
         raise HTTPException(
             status_code=401,
@@ -81,11 +73,42 @@ def protected_profile(
             detail="Bearer token is required",
         )
 
-    return {
-        "message": "Protected endpoint reached",
-        "authenticated": True,
-    }
+    try:
+        response = supabase.auth.get_user(token)
 
+        if response.user is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or expired token",
+            )
+
+        return response.user
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token",
+        )
+
+    
+@app.get(
+    "/protected/profile",
+    tags=["Protected"],
+    summary="Protected user profile",
+)
+def protected_profile(
+    authorization: Optional[str] = Header(default=None),
+):
+    user = verify_access_token(authorization)
+
+    return {
+        "authenticated": True,
+        "user_id": str(user.id),
+        "email": user.email,
+    }
 
 @app.get("/tasks", response_model=List[Task], tags=["Tasks"], summary="List all tasks")
 def list_tasks():

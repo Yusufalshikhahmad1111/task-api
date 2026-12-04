@@ -2,6 +2,8 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from typing import List, Optional
 from repository import TaskRepository
+from supabase_client import supabase
+
 
 app = FastAPI(
     title="Task API",
@@ -15,6 +17,7 @@ repo = TaskRepository()
 @app.on_event("startup")
 def startup():
     repo.init_db()
+    print("Server running and connected to Supabase")
 
 
 # ---------- Pydantic models ----------

@@ -43,6 +43,7 @@ def health_check():
     return {"status": "ok"}
 
 
+
 @app.get("/tasks", response_model=List[Task], tags=["Tasks"], summary="List all tasks")
 def list_tasks():
     """Returns the full list of tasks from the database."""
@@ -143,3 +144,101 @@ def delete_task(task_id: int):
             detail=f"Task {task_id} not found",
         )
     return None
+
+class AuthRequest(BaseModel):
+    email: Optional[str] = None
+    password: Optional[str] = None
+
+@app.post(
+    "/auth/signup",
+    status_code=201,
+    tags=["Auth"],
+    summary="Sign up a new user",
+)
+def signup(payload: AuthRequest):
+    if not payload.email or not payload.email.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Email is required",
+        )
+
+    if not payload.password or not payload.password.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Password is required",
+        )
+
+    try:
+        response = supabase.auth.sign_up(
+            {
+                "email": payload.email.strip(),
+                "password": payload.password,
+            }
+        )
+
+        if response.user is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Signup failed",
+            )
+
+        return {
+            "user": response.user.model_dump()
+            if hasattr(response.user, "model_dump")
+            else response.user,
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
+
+@app.post(
+    "/auth/login",
+    tags=["Auth"],
+    summary="Log in a user",
+)
+def login(payload: AuthRequest):
+    if not payload.email or not payload.email.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Email is required",
+        )
+
+    if not payload.password or not payload.password.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Password is required",
+        )
+
+    try:
+        response = supabase.auth.sign_in_with_password(
+            {
+                "email": payload.email.strip(),
+                "password": payload.password,
+            }
+        )
+
+        if response.session is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid login credentials",
+            )
+
+        return {
+            "access_token": response.session.access_token,
+            "refresh_token": response.session.refresh_token,
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid login credentials",
+        )

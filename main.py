@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException, Header, Depends
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from typing import List, Optional
 from repository import TaskRepository
@@ -52,28 +53,19 @@ def public_info():
         "message": "This is public information",
         "authenticated": False,
     }
+security = HTTPBearer(auto_error=False)
+
+
 def get_current_user(
-    authorization: Optional[str] = Header(default=None),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
 ):
-    if not authorization:
+    if not credentials or not credentials.credentials:
         raise HTTPException(
             status_code=401,
             detail="Authorization header is required",
         )
 
-    if not authorization.startswith("Bearer "):
-        raise HTTPException(
-            status_code=401,
-            detail="Bearer token is required",
-        )
-
-    token = authorization.removeprefix("Bearer ").strip()
-
-    if not token:
-        raise HTTPException(
-            status_code=401,
-            detail="Bearer token is required",
-        )
+    token = credentials.credentials.strip()
 
     try:
         response = supabase.auth.get_user(token)
@@ -94,6 +86,7 @@ def get_current_user(
             status_code=401,
             detail="Invalid or expired token",
         )
+
     
 @app.get(
     "/protected/profile",

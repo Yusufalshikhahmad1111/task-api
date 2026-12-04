@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header, Depends
 from pydantic import BaseModel
 from typing import List, Optional
 from repository import TaskRepository
@@ -52,7 +52,9 @@ def public_info():
         "message": "This is public information",
         "authenticated": False,
     }
-def verify_access_token(authorization: Optional[str]):
+def get_current_user(
+    authorization: Optional[str] = Header(default=None),
+):
     if not authorization:
         raise HTTPException(
             status_code=401,
@@ -92,7 +94,6 @@ def verify_access_token(authorization: Optional[str]):
             status_code=401,
             detail="Invalid or expired token",
         )
-
     
 @app.get(
     "/protected/profile",
@@ -100,15 +101,49 @@ def verify_access_token(authorization: Optional[str]):
     summary="Protected user profile",
 )
 def protected_profile(
-    authorization: Optional[str] = Header(default=None),
+    user=Depends(get_current_user),
 ):
-    user = verify_access_token(authorization)
-
     return {
         "authenticated": True,
         "user_id": str(user.id),
         "email": user.email,
     }
+
+
+@app.get(
+    "/protected/dashboard",
+    tags=["Protected"],
+    summary="Protected dashboard",
+)
+def protected_dashboard(
+    user=Depends(get_current_user),
+):
+    return {
+        "message": "Welcome to your protected dashboard",
+        "user_id": str(user.id),
+        "email": user.email,
+    }
+
+@app.post(
+    "/auth/logout",
+    status_code=204,
+    tags=["Auth"],
+    summary="Log out the current user",
+)
+def logout(
+    user=Depends(get_current_user),
+):
+    try:
+        supabase.auth.sign_out()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=401,
+            detail="Logout failed",
+        )
+
+    return None
+
+
 
 @app.get("/tasks", response_model=List[Task], tags=["Tasks"], summary="List all tasks")
 def list_tasks():

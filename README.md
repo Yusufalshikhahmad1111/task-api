@@ -424,6 +424,23 @@ task-api/
 - Protected routes validate the Bearer token with Supabase before returning user information.
 - Screenshots must not expose credentials or tokens.
 
+## Clean Clone Verification
+
+The project was tested successfully from a fresh GitHub clone on Windows.
+
+Verification steps:
+
+1. Cloned the repository into a clean directory.
+2. Created `.env` using `.env.example`.
+3. Configured the required PostgreSQL and Supabase environment variables.
+4. Started the application using:
+
+   `docker compose up --build`
+
+5. Confirmed that the application started successfully.
+
+The clean-clone startup test passed.
+
 ## Assignment Progress
 
 ### A3 — Containerize Your Stack

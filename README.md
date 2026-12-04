@@ -1,51 +1,92 @@
 # Task API
 
-A simple CRUD API for managing a to-do list, built with **FastAPI** as part of the FlyRank Backend AI Engineering program (Week 3).
+A learning-focused REST API built with **FastAPI** as part of the FlyRank Backend Engineering program.
 
-This project started as a simple CRUD API and gradually moved through different storage approaches. In A3, SQLite was replaced with **PostgreSQL running in Docker**, while the API endpoints and behaviour remain the same.
+The project was developed incrementally across the database, containerization, and authentication assignments:
+
+- **A3 — Containerize your stack:** Replaced SQLite with PostgreSQL, introduced a repository layer, and containerized the database using Docker.
+- **A4 — Auth: Login & Protect:** Added Supabase authentication, JWT verification, reusable protected-route dependencies, and Swagger Bearer authorization.
+
+The original task CRUD functionality remains available alongside authentication.
 
 ## Features
 
-- Full CRUD operations on tasks (Create, Read, Update, Delete)
-- **Persistent storage using PostgreSQL**
-- PostgreSQL runs inside Docker
-- Docker Compose starts the application and database together
-- Database access is isolated in `repository.py`
-- Input validation with proper HTTP status codes
-- Parameterized SQL queries
-- Automatic table creation on startup
-- Three example tasks are seeded only when the table is empty
-- Interactive API docs via Swagger UI
-- Data persists across Docker container restarts through a Docker volume
+### Task management
+
+- Full CRUD operations: Create, Read, Update, and Delete tasks.
+- Persistent PostgreSQL storage.
+- Database operations isolated in `repository.py`.
+- Parameterized SQL queries.
+- Automatic table creation.
+- Initial sample tasks inserted only when the table is empty.
+
+### Authentication and authorization
+
+- User registration through Supabase Auth.
+- Email/password login.
+- Access token and refresh token returned after login.
+- Public API endpoint.
+- Protected profile and dashboard endpoints.
+- Supabase access-token verification.
+- Reusable authentication dependency using FastAPI `Depends`.
+- Protected logout endpoint.
+- HTTP Bearer authentication integrated with Swagger UI.
+
+### Development
+
+- PostgreSQL runs in Docker.
+- Docker Compose manages the API and database.
+- Environment variables are loaded from `.env`.
+- Interactive API documentation is available through Swagger UI.
+
+## Technology Stack
+
+- Python
+- FastAPI
+- Pydantic
+- PostgreSQL
+- Docker and Docker Compose
+- Supabase Auth
+- Supabase Python SDK
+- psycopg
+
+## Architecture
+
+```text
+                   Client
+                     |
+                     v
+                FastAPI API
+                /         \
+               v           v
+         Task Routes    Auth Routes
+               |           |
+               v           v
+        TaskRepository  Supabase Client
+               |           |
+               v           v
+          PostgreSQL   Supabase Auth
+               |
+               v
+          Docker Volume
+```
+
+Task database operations are isolated in `repository.py`.
+
+Supabase client initialization is handled by `supabase_client.py`.
+
+Protected routes share the same `get_current_user` dependency, which extracts and verifies the Bearer access token.
 
 ## Requirements
 
 - Python 3.10+
 - Docker Desktop
 - Docker Compose
+- A Supabase project
 
-## Project architecture
+## Setup and Installation
 
-The project keeps the API layer separate from database access.
-
-```text
-FastAPI routes
-      |
-      v
-TaskRepository
-      |
-      v
-PostgreSQL
-      |
-      v
-Docker volume
-```
-
-The API routes remain the same while the storage implementation changes.
-
-## How to run
-
-### 1. Clone the repo
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/Yusufalshikhahmad1111/task-api.git
@@ -66,45 +107,222 @@ macOS/Linux:
 cp .env.example .env
 ```
 
-The `.env` file contains the local database configuration and is intentionally ignored by Git.
+### 3. Configure environment variables
 
-### 3. Start the entire stack
+Open `.env` and add your own values:
+
+```env
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=your_local_database_password
+POSTGRES_DB=tasks
+DATABASE_URL=postgresql://postgres:your_local_database_password@localhost:5432/tasks
+
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_KEY=your_anon_or_publishable_key
+
+PORT=8000
+```
+
+Get the Supabase Project URL and client-side key from your Supabase dashboard.
+
+Use the anon/publishable key. Never put a `service_role` or secret key in this application configuration.
+
+The `.env` file is local and must never be committed to GitHub. The repository includes `.env.example` with placeholder values.
+
+### 4. Start the application and database
+
+After filling in `.env`, run:
 
 ```bash
 docker compose up --build
 ```
 
-This starts:
-
-- the FastAPI application
-- the PostgreSQL database
-- the PostgreSQL persistent volume
+This starts the FastAPI application and PostgreSQL database.
 
 The API will be available at:
 
-- API root: http://localhost:8000
+- API: http://localhost:8000
 - Swagger UI: http://localhost:8000/docs
+- OpenAPI schema: http://localhost:8000/openapi.json
 
-## Environment variables
+To stop the stack:
 
-The project uses the following variables:
-
-```env
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=your_password_here
-POSTGRES_DB=tasks
-DATABASE_URL=postgresql://postgres:your_password_here@localhost:5432/tasks
+```bash
+docker compose down
 ```
 
-`.env` contains local values and must not be committed.
+## Supabase Configuration
 
-`.env.example` contains placeholder values and is committed so another developer can create their own `.env`.
+Create a Supabase project and configure email/password authentication.
+
+For the assignment's signup and login exercise, email confirmation should be configured according to the assignment instructions so that a newly registered test user can log in immediately.
+
+The application reads:
+
+| Variable | Description |
+|---|---|
+| `SUPABASE_URL` | Supabase project URL |
+| `SUPABASE_KEY` | Supabase client-side anon/publishable key |
+| `PORT` | Application port setting |
+
+The Supabase client is initialized in `supabase_client.py`.
+
+## Authentication Flow
+
+The authentication flow works as follows:
+
+1. A user signs up or logs in using an email and password.
+2. Supabase Auth verifies the credentials.
+3. Supabase returns an access token and refresh token after successful login.
+4. The client sends the access token in the `Authorization` header.
+5. The FastAPI backend verifies the access token using Supabase.
+6. Protected routes return user information only after successful verification.
+
+The application does not implement its own password hashing or token-signing system. Supabase handles account credentials and token issuance.
+
+## API Reference — Authentication
+
+These are the five main authentication routes required by the assignment.
+
+| Method | Endpoint | Purpose | Authentication |
+|---|---|---|---|
+| POST | `/auth/signup` | Create a user account | No |
+| POST | `/auth/login` | Authenticate and return tokens | No |
+| POST | `/auth/logout` | Log out the current user | Bearer token |
+| GET | `/protected/profile` | Read authenticated user profile | Bearer token |
+| GET | `/public/info` | Read public information | No |
+
+### Additional protected endpoint
+
+| Method | Endpoint | Purpose | Authentication |
+|---|---|---|---|
+| GET | `/protected/dashboard` | Example protected dashboard | Bearer token |
+
+The dashboard uses the same reusable authentication dependency as the profile route.
+
+## Authentication Examples
+
+### Sign up
+
+`POST /auth/signup`
+
+Request:
+
+```json
+{
+  "email": "student@example.com",
+  "password": "your-test-password"
+}
+```
+
+A successful signup returns:
+
+```text
+201 Created
+```
+
+### Login
+
+`POST /auth/login`
+
+Request:
+
+```json
+{
+  "email": "student@example.com",
+  "password": "your-test-password"
+}
+```
+
+A successful login returns:
+
+```json
+{
+  "access_token": "<access-token>",
+  "refresh_token": "<refresh-token>"
+}
+```
+
+Use the access token for protected requests.
+
+### Public information
+
+```bash
+curl -i http://localhost:8000/public/info
+```
+
+This route does not require authentication.
+
+### Protected profile
+
+```bash
+curl -i http://localhost:8000/protected/profile \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
+```
+
+A valid token returns the authenticated user's information.
+
+A missing, malformed, invalid, or expired token returns:
+
+```text
+401 Unauthorized
+```
+
+### Protected dashboard
+
+```bash
+curl -i http://localhost:8000/protected/dashboard \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
+```
+
+This route uses the same `get_current_user` dependency.
+
+### Logout
+
+```bash
+curl -i -X POST http://localhost:8000/auth/logout \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
+```
+
+A successful logout returns:
+
+```text
+204 No Content
+```
+
+## Task CRUD API
+
+The original task-management routes are still available.
+
+| Method | Path | Description | Expected Status |
+|---|---|---|---|
+| GET | `/` | API information | 200 |
+| GET | `/health` | Health check | 200 |
+| GET | `/tasks` | List all tasks | 200 |
+| GET | `/tasks/{task_id}` | Get one task | 200, 404 |
+| POST | `/tasks` | Create a task | 201, 400 |
+| PUT | `/tasks/{task_id}` | Update a task | 200, 400, 404 |
+| DELETE | `/tasks/{task_id}` | Delete a task | 204, 404 |
+
+### Create a task
+
+```bash
+curl -i -X POST http://localhost:8000/tasks \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Learn FastAPI"}'
+```
+
+### List tasks
+
+```bash
+curl -i http://localhost:8000/tasks
+```
 
 ## Database
 
-The application now uses **PostgreSQL** instead of SQLite.
+The application uses PostgreSQL instead of the earlier SQLite implementation.
 
-PostgreSQL runs inside Docker and its data is stored in the `taskdata` Docker volume.
+PostgreSQL runs in Docker and stores its data in a named Docker volume.
 
 ### Database schema
 
@@ -116,21 +334,13 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 ```
 
-### Database columns
-
-| Column | Type | Notes |
+| Column | Type | Description |
 |---|---|---|
-| id | SERIAL | Primary key, auto-increment |
-| title | TEXT | Task title (required) |
-| done | BOOLEAN | `false` = open, `true` = completed |
+| `id` | SERIAL | Primary key |
+| `title` | TEXT | Required task title |
+| `done` | BOOLEAN | Task completion state |
 
-### Example SQL query
-
-```sql
-SELECT * FROM tasks WHERE done = TRUE;
-```
-
-### Check the database from Docker
+### Inspect PostgreSQL
 
 ```bash
 docker compose exec db psql -U postgres -d tasks
@@ -140,350 +350,99 @@ Inside PostgreSQL:
 
 ```sql
 \dt
-```
-
-Then:
-
-```sql
 SELECT * FROM tasks;
-```
-
-Exit with:
-
-```sql
 \q
 ```
 
-### Database screenshot
+### Persistence
 
-![PostgreSQL database screenshot](postgres.png)
+The PostgreSQL service uses the named volume `taskdata`, allowing database rows to survive container recreation.
 
-## Repository layer
-
-Database access is kept inside `repository.py`.
-
-The repository is responsible for:
-
-- connecting to PostgreSQL
-- creating the database table
-- seeding the initial tasks
-- reading tasks
-- creating tasks
-- updating tasks
-- deleting tasks
-
-The FastAPI routes call the repository instead of containing SQL directly.
-
-## Parameterized queries
-
-PostgreSQL queries use parameters instead of building SQL strings with user input.
-
-Example:
-
-```python
-cursor.execute(
-    """
-    SELECT id, title, done
-    FROM tasks
-    WHERE id = %s
-    """,
-    (task_id,),
-)
-```
-
-This keeps user input separate from the SQL statement.
-
-## Endpoints
-
-| Method | Path | Description | Status Codes |
-|---|---|---|---|
-| GET | `/` | API information | 200 |
-| GET | `/health` | Health check | 200 |
-| GET | `/tasks` | List all tasks | 200 |
-| GET | `/tasks/{id}` | Get one task | 200, 404 |
-| POST | `/tasks` | Create a task | 201, 400 |
-| PUT | `/tasks/{id}` | Update a task | 200, 400, 404 |
-| DELETE | `/tasks/{id}` | Delete a task | 204, 404 |
-
-## Example: list tasks
+To test persistence:
 
 ```bash
-curl -i http://localhost:8000/tasks
+docker compose down
+docker compose up -d
+docker compose exec db psql -U postgres -d tasks -c "SELECT * FROM tasks;"
 ```
 
-Example:
+Do not use `docker compose down -v` when testing persistence because that removes the named volume.
 
-```text
-HTTP/1.1 200 OK
-content-type: application/json
+![PostgreSQL database](postgres.png)
 
-[
-  {
-    "id": 1,
-    "title": "Learn FastAPI",
-    "done": false
-  },
-  {
-    "id": 2,
-    "title": "Build CRUD API",
-    "done": false
-  },
-  {
-    "id": 3,
-    "title": "Push to GitHub",
-    "done": false
-  }
-]
-```
+## Swagger UI — Bearer Authentication
 
-## Example: creating a task
-
-```bash
-curl -i -X POST http://localhost:8000/tasks \
-  -H "Content-Type: application/json" \
-  -d '{"title":"Learn Docker"}'
-```
-
-Example response:
-
-```text
-HTTP/1.1 201 Created
-content-type: application/json
-
-{
-  "id": 4,
-  "title": "Learn Docker",
-  "done": false
-}
-```
-
-## Example: updating a task
-
-```bash
-curl -i -X PUT http://localhost:8000/tasks/4 \
-  -H "Content-Type: application/json" \
-  -d '{"title":"Learn Docker Compose","done":true}'
-```
-
-Example response:
-
-```text
-HTTP/1.1 200 OK
-content-type: application/json
-
-{
-  "id": 4,
-  "title": "Learn Docker Compose",
-  "done": true
-}
-```
-
-## Example: deleting a task
-
-```bash
-curl -i -X DELETE http://localhost:8000/tasks/4
-```
-
-Expected response:
-
-```text
-HTTP/1.1 204 No Content
-```
-
-## Example: 404 on unknown task
-
-```bash
-curl -i http://localhost:8000/tasks/999
-```
-
-Example response:
-
-```text
-HTTP/1.1 404 Not Found
-content-type: application/json
-
-{
-  "detail": "Task 999 not found"
-}
-```
-
-## Swagger UI
-
-FastAPI automatically provides interactive API documentation.
+FastAPI automatically generates interactive API documentation.
 
 Open:
 
 http://localhost:8000/docs
 
-![Swagger UI screenshot](swagger1.png)
+The HTTP Bearer security scheme adds an **Authorize** button and lock icons to the protected endpoints.
 
-## Docker Compose
+To test authentication through Swagger:
 
-The whole application can be started with:
+1. Execute `POST /auth/login` and copy the returned access token.
+2. Click **Authorize** in Swagger UI.
+3. Paste the access token into the Bearer authentication field.
+4. Click Authorize and close the dialog.
+5. Execute `GET /protected/profile`.
+6. Confirm that the endpoint returns the authenticated user's information.
 
-```bash
-docker compose up --build
-```
+The token should be pasted without manually adding the `Bearer ` prefix in Swagger's HTTP Bearer input.
 
-The Compose stack contains two services:
+![Swagger UI with Bearer authentication](screenshot/swagger-bearer-auth.png)
 
-```text
-api
- └── FastAPI application
-
-db
- └── PostgreSQL
-```
-
-The database uses a named Docker volume:
-
-```text
-taskdata
-```
-
-This volume is what allows database rows to survive container recreation.
-
-## Persistence test
-
-Persistence was tested by:
-
-1. Starting the stack:
-
-```bash
-docker compose up --build
-```
-
-2. Creating a task.
-
-3. Stopping the full stack:
-
-```bash
-docker compose down
-```
-
-4. Starting it again:
-
-```bash
-docker compose up -d
-```
-
-5. Checking the database:
-
-```bash
-docker compose exec db psql -U postgres -d tasks -c "SELECT * FROM tasks;"
-```
-
-The previously created task remains in PostgreSQL because the database uses the `taskdata` volume.
-
-Do not use:
-
-```bash
-docker compose down -v
-```
-
-during the persistence test because that also removes the volume.
-
-## One-command startup
-
-A fresh setup should only require:
-
-```bash
-git clone https://github.com/Yusufalshikhahmad1111/task-api.git
-cd task-api
-```
-
-Then:
-
-Windows PowerShell:
-
-```powershell
-Copy-Item .env.example .env
-docker compose up --build
-```
-
-macOS/Linux:
-
-```bash
-cp .env.example .env
-docker compose up --build
-```
-
-No manual PostgreSQL installation or database setup is required.
-
-## Project structure
+## Project Structure
 
 ```text
 task-api/
-├── main.py             # FastAPI application and routes
-├── repository.py       # PostgreSQL repository
-├── schema.sql          # Database schema
-├── requirements.txt    # Python dependencies
-├── Dockerfile          # FastAPI Docker image
-├── compose.yaml        # API + PostgreSQL stack
-├── .env.example        # Environment variable template
-├── .gitignore          # Ignored local files
-├── README.md           # Project documentation
-├── postgres.png        # PostgreSQL database screenshot
-└── swagger1.png        # Swagger UI screenshot
+├── main.py
+├── repository.py
+├── schema.sql
+├── supabase_client.py
+├── requirements.txt
+├── Dockerfile
+├── compose.yaml
+├── .dockerignore
+├── .env.example
+├── .gitignore
+├── README.md
+├── postgres.png
+├── swagger1.png
+└── screenshot/
+    └── swagger-bearer-auth.png
 ```
 
-## Security and configuration notes
+## Security Notes
 
 - `.env` is ignored by Git.
-- `.env.example` contains placeholder values only.
-- Database passwords are not stored directly in the repository.
+- `.env.example` contains placeholders only.
+- Never commit Supabase keys, passwords, access tokens, or refresh tokens.
+- Use the Supabase anon/publishable key, not the `service_role` or secret key.
 - SQL queries use parameters instead of concatenating user input.
-- PostgreSQL credentials are provided through environment variables.
+- Protected routes validate the Bearer token with Supabase before returning user information.
+- Screenshots must not expose credentials or tokens.
 
-## Storage evolution
+## Assignment Progress
 
-The project was built progressively:
+### A3 — Containerize Your Stack
 
-```text
-A1
-Memory
-   ↓
-A2
-SQLite
-   ↓
-A3
-PostgreSQL + Docker
-```
+- Stage 0 — PostgreSQL in Docker and Git ignore configuration.
+- Stage 1 — Database connection through environment variables and table creation.
+- Stage 2 — Read operations using PostgreSQL.
+- Stage 3 — Full CRUD operations using PostgreSQL.
+- Stage 4 — Docker Compose for the application and database.
+- Stage 5 — One-command stack documentation and persistence proof.
 
-The API behaviour remains the same while the storage implementation changes.
+### A4 — Auth: Login & Protect
 
-This demonstrates the purpose of the repository layer: database storage can be replaced without changing the public API routes.
+- Stage 0 — Supabase project and client setup.
+- Stage 1 — Signup and login.
+- Stage 2 — Public and protected endpoints.
+- Stage 3 — Supabase access-token verification.
+- Stage 4 — Reusable authentication dependency and logout.
+- Stage 5 — Swagger UI documentation with Bearer authentication.
+- Stage 6 — Publish to GitHub and complete the documentation.
 
-## Assignment stages
-
-This assignment was completed step by step:
-
-```text
-Stage 0 — Postgres in Docker + gitignore
-Stage 1 — Connect via .env and create table
-Stage 2 — Read from Postgres
-Stage 3 — Full CRUD on Postgres
-Stage 4 — Docker Compose the whole stack
-Stage 5 — One-command stack + documentation
-```
-
-## Stage 5 verification
-
-The final checks are:
-
-- PostgreSQL runs in Docker
-- the application starts with Docker Compose
-- `.env` is ignored
-- `.env.example` is committed
-- CRUD endpoints work against PostgreSQL
-- parameterized queries are used
-- database data survives `docker compose down` followed by `docker compose up`
-- the project can be started from a clean clone using the documented commands
-
-## Notes
-
-- PostgreSQL is the database used in A3.
-- SQLite was used in the previous version of the project.
-- `tasks.db` is no longer required for the A3 PostgreSQL stack.
-- The API remains a simple educational CRUD application built with FastAPI.
-- Swagger UI is available at `/docs`.
+This project is built as a step-by-step learning exercise covering API development, database persistence, containerization, authentication, and protected routes.

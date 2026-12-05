@@ -463,3 +463,14 @@ The clean-clone startup test passed.
 - Stage 6 — Publish to GitHub and complete the documentation.
 
 This project is built as a step-by-step learning exercise covering API development, database persistence, containerization, authentication, and protected routes.
+
+---
+
+## Copyright & Attribution
+
+© 2026 **Yusuf Al Shikh Ahmad**. All rights reserved for the original implementation, configuration, tests, documentation, and project work created in this repository.
+
+This repository was developed as coursework for the **FlyRank Backend Engineering program**. Course instructions, assignment specifications, and third-party technologies such as FastAPI, PostgreSQL, Docker, and Supabase remain the property of their respective owners. This notice does not claim ownership of those materials or trademarks.
+
+Unless a separate license is explicitly provided, publication on GitHub does not grant permission to copy, redistribute, modify, or commercially reuse the author's original work.
+

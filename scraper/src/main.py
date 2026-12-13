@@ -1,5 +1,6 @@
 import json
 import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from time import sleep
@@ -21,6 +22,20 @@ USER_AGENT = (
 
 TIMEOUT = 10
 REQUEST_DELAY = 0.5
+RETRY_DELAY = 1.0
+
+# Used only to prove Stage 5 failure handling.
+TEST_BROKEN_URL = (
+    "https://books.toscrape.com/this-page-does-not-exist.html"
+)
+
+
+def new_stats() -> dict:
+    return {
+        "pages_fetched": 0,
+        "cache_hits": 0,
+        "failed_pages": 0,
+    }
 
 
 class BookRecord(BaseModel):
@@ -37,7 +52,51 @@ class BookRecord(BaseModel):
     fetched_at: str
 
 
-def fetch_page(url: str, cache_file: Path) -> tuple[str, bool]:
+def fetch_with_retry(url: str) -> requests.Response:
+    """
+    Fetch once, then retry exactly once for timeout or HTTP 5xx.
+
+    403 and 404 are not retried.
+    """
+    headers = {"User-Agent": USER_AGENT}
+
+    try:
+        response = requests.get(
+            url,
+            headers=headers,
+            timeout=TIMEOUT,
+        )
+    except requests.Timeout:
+        print(f"TIMEOUT: {url} -> retrying once")
+        sleep(RETRY_DELAY)
+
+        return requests.get(
+            url,
+            headers=headers,
+            timeout=TIMEOUT,
+        )
+
+    if 500 <= response.status_code <= 599:
+        print(
+            f"SERVER ERROR: HTTP {response.status_code} "
+            f"{url} -> retrying once"
+        )
+        sleep(RETRY_DELAY)
+
+        return requests.get(
+            url,
+            headers=headers,
+            timeout=TIMEOUT,
+        )
+
+    return response
+
+
+def fetch_page(
+    url: str,
+    cache_file: Path,
+    stats: dict,
+) -> tuple[str, bool]:
     """
     Fetch a page from the network or return the cached copy.
 
@@ -46,21 +105,20 @@ def fetch_page(url: str, cache_file: Path) -> tuple[str, bool]:
     """
     if cache_file.exists():
         content = cache_file.read_text(encoding="utf-8")
+        stats["cache_hits"] += 1
         print(f"CACHE HIT: {cache_file} ({len(content)} bytes)")
         return content, True
 
     print(f"FETCH: {url}")
 
-    response = requests.get(
-        url,
-        headers={"User-Agent": USER_AGENT},
-        timeout=TIMEOUT,
-    )
+    response = fetch_with_retry(url)
 
     if response.status_code != 200:
         raise RuntimeError(
             f"Fetch failed: HTTP {response.status_code} for {url}"
         )
+
+    stats["pages_fetched"] += 1
 
     response.encoding = "utf-8"
     content = response.text
@@ -76,7 +134,7 @@ def fetch_page(url: str, cache_file: Path) -> tuple[str, bool]:
     return content, False
 
 
-def discover_books() -> list[dict]:
+def discover_books(stats: dict) -> list[dict]:
     """Discover book URLs from the first three catalogue pages."""
     current_url = BASE_URL
     catalogue_pages = 0
@@ -86,7 +144,11 @@ def discover_books() -> list[dict]:
         page_number = catalogue_pages + 1
         cache_file = CACHE_DIR / f"catalogue-page-{page_number}.html"
 
-        html, from_cache = fetch_page(current_url, cache_file)
+        html, from_cache = fetch_page(
+            current_url,
+            cache_file,
+            stats,
+        )
         soup = BeautifulSoup(html, "html.parser")
 
         catalogue_pages += 1
@@ -145,11 +207,16 @@ def discover_books() -> list[dict]:
 def fetch_book_page(
     product_url: str,
     index: int,
+    stats: dict,
 ) -> tuple[str, bool]:
     """Fetch and cache one book detail page."""
     cache_file = CACHE_DIR / f"book-{index:03d}.html"
 
-    return fetch_page(product_url, cache_file)
+    return fetch_page(
+        product_url,
+        cache_file,
+        stats,
+    )
 
 
 def extract_book(
@@ -277,9 +344,11 @@ def save_json(path: Path, data) -> None:
     )
 
 
-def extract_all_books() -> list[dict]:
+def extract_all_books(stats: dict) -> list[dict]:
     """Fetch and extract all discovered book detail pages."""
-    books = discover_books()
+    books = discover_books(stats)
+
+
     records = []
 
     for index, book in enumerate(books, start=1):
@@ -292,6 +361,7 @@ def extract_all_books() -> list[dict]:
             html, from_cache = fetch_book_page(
                 book["product_url"],
                 index,
+                stats,
             )
 
             record = extract_book(
@@ -306,6 +376,8 @@ def extract_all_books() -> list[dict]:
                 sleep(REQUEST_DELAY)
 
         except Exception as exc:
+            stats["failed_pages"] += 1
+
             print(
                 f"FAILED: {book['product_url']} -> {exc}"
             )
@@ -320,8 +392,13 @@ def extract_all_books() -> list[dict]:
 
 
 def main() -> None:
-    """Run the complete scraping pipeline."""
-    records = extract_all_books()
+    """Run the complete scraping pipeline and write a run report."""
+    start_time = datetime.now(timezone.utc)
+    start_perf = time.perf_counter()
+
+    stats = new_stats()
+
+    records = extract_all_books(stats)
 
     valid_records, errors = validate_records(records)
 
@@ -335,8 +412,27 @@ def main() -> None:
         errors,
     )
 
+    duration_seconds = time.perf_counter() - start_perf
+
+    report = {
+        "started_at": start_time.isoformat(),
+        "duration_seconds": round(duration_seconds, 3),
+        "pages_fetched": stats["pages_fetched"],
+        "cache_hits": stats["cache_hits"],
+        "valid_records": len(valid_records),
+        "invalid_records": len(errors),
+        "failed_pages": stats["failed_pages"],
+    }
+
+    save_json(
+        OUTPUT_DIR / "run-report.json",
+        report,
+    )
+
     print(f"valid_records={len(valid_records)}")
     print(f"invalid_records={len(errors)}")
+    print("\nRUN REPORT:")
+    print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":

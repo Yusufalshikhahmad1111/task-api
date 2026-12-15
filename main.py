@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from typing import List, Optional
 from repository import TaskRepository
 from supabase_client import supabase
+from llm.src.routes.triage import router as triage_router
 
 
 app = FastAPI(
@@ -12,6 +13,7 @@ app = FastAPI(
     description="A simple CRUD API for managing a to-do list, backed by PostgreSQL.",
 )
 
+app.include_router(triage_router)
 repo = TaskRepository()
 
 

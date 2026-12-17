@@ -1,0 +1,34 @@
+[
+  {
+    "text": "My card was charged twice for the same order.",
+    "expected_category": "billing"
+  },
+  {
+    "text": "I was charged for my subscription, but my account still shows the free plan.",
+    "expected_category": "billing"
+  },
+  {
+    "text": "The app crashes every time I open the settings page.",
+    "expected_category": "bug"
+  },
+  {
+    "text": "The password reset link returns an error page.",
+    "expected_category": "bug"
+  },
+  {
+    "text": "Please add a dark mode option to the dashboard.",
+    "expected_category": "feature"
+  },
+  {
+    "text": "Could you allow users to export their reports as CSV files?",
+    "expected_category": "feature"
+  },
+  {
+    "text": "I need some help with my account.",
+    "expected_category": "other"
+  },
+  {
+    "text": "Something is wrong. I don't know what happened.",
+    "expected_category": "other"
+  }
+]

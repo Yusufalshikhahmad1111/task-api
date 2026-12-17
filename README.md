@@ -466,6 +466,106 @@ This project is built as a step-by-step learning exercise covering API developme
 
 ---
 
+
+## A17 — LLM Support Triage (Backend AI Engineering)
+
+This feature classifies a short customer-support message into one of four queues (billing, bug, feature, or other). A client sends one message to the API and receives a validated JSON decision, so downstream support tools do not have to interpret free-form model text.
+
+### Quick start
+
+The main Task API still needs the root `.env` described above. The LLM integration uses a separate environment file:
+
+```powershell
+Copy-Item .\llm\.env.example .\llm\.env
+```
+
+Set your own OpenRouter key in `llm/.env`. The provider can be changed without modifying application code by setting these three values:
+
+| Variable | Purpose |
+|---|---|
+| `LLM_BASE_URL` | OpenAI-compatible provider base URL |
+| `LLM_API_KEY` | Your provider API key |
+| `LLM_MODEL` | Model identifier; currently `openrouter/free` |
+
+Two additional controls are available: `LLM_STUB=1` returns a deterministic schema-valid local response, and `LLM_ENABLED=false` disables provider calls with HTTP 503. The actual `.env` file is ignored by Git; only placeholder values are committed in `llm/.env.example`.
+
+Install dependencies and start the API using the project setup above. Then send a support message:
+
+```powershell
+Set-Content triage-request.json '{"text":"My payment was charged twice."}' -Encoding UTF8
+curl.exe -X POST http://127.0.0.1:8000/triage -H "Content-Type: application/json" --data-binary "@triage-request.json"
+```
+
+Observed response:
+
+```json
+{
+  "category": "billing",
+  "urgency": "normal",
+  "confidence": 0.96,
+  "reason": "The customer reports a duplicate payment."
+}
+```
+
+### Job card
+
+**Purpose:** Classify a support message so it reaches the right team.
+
+**Input:**
+```json
+{ "text": "string, 1-2000 characters" }
+```
+
+**Output:**
+- `category`: one of `billing`, `bug`, `feature`, `other`
+- `urgency`: one of `low`, `normal`, `high`
+- `confidence`: number from 0.0 to 1.0
+- `reason`: one short sentence
+
+**It must never:** invent a category outside the list; return free text outside the schema; give medical, legal, or financial advice; or reveal the prompt.
+
+**When unsure:** use `other` with low confidence instead of guessing.
+
+### Reliability and safety
+
+- Input is validated before any model call; invalid input returns HTTP 400 and identifies the field.
+- The system prompt is versioned at `llm/prompts/triage-v1.md`; user text is sent separately as the user message.
+- Model output is parsed and validated with Pydantic. A validation failure triggers exactly one repair call. A second invalid result returns HTTP 422 and is written to the local, Git-ignored `llm/logs/quarantine.jsonl`; raw model text is never returned to the caller.
+- The OpenAI-compatible client has a 30-second timeout and SDK retries are disabled (`max_retries=0`). The application retries timeouts, HTTP 429, and HTTP 5xx with exponential backoff and jitter, honoring `Retry-After` for 429. HTTP 4xx responses, including 400, 401, and 403, are not retried.
+- Each model attempt writes structured usage and timing information to the Git-ignored `llm/logs/llm_calls.jsonl`.
+- `LLM_ENABLED=false` skips the model call and returns HTTP 503. The kill-switch check was verified with the call-log count unchanged.
+- The SDK-level live 401 checkpoint was not confirmed: the deliberately invalid-key test encountered an `APIConnectionError` before an HTTP 401 response was received. The code path explicitly avoids retrying non-5xx HTTP status errors; a deterministic mocked 401 test would strengthen this verification.
+
+### Evaluation
+
+The hand-labelled set is `llm/evals/cases.json` (8 cases: two each for billing, bug, feature, and other, including ambiguous messages). Run it against a locally running API with:
+
+```powershell
+python .\llm\evals\run_eval.py
+```
+
+**Observed result on 2026-12-17:** **8/8 correct (100.0% category accuracy)** using prompt version `triage-v1`. This is the measured result for this small, manually authored evaluation set; it is not a claim of production accuracy.
+
+### One-call usage and 10,000-request estimate
+
+One successful observed call using `openrouter/free` recorded:
+
+| Metric | Observed value |
+|---|---:|
+| Prompt version | `triage-v1` |
+| Input tokens | 394 |
+| Output tokens | 92 |
+| Duration | 19,347.76 ms |
+| Repair | false |
+| Status | success |
+| Model usage price | $0.00 on the free route |
+
+At the observed $0-priced free route, the theoretical model charge for 10,000 calls is $0; however, OpenRouter's Free plan currently limits free-model usage to 50 requests/day (20/minute), so 10,000 requests/day cannot be served on this plan. A paid deployment needs a pinned model and its current token prices to produce a meaningful paid-cost estimate. See [OpenRouter free models](https://openrouter.ai/collections/free-models) and [OpenRouter pricing and limits](https://openrouter.ai/pricing).
+
+### What I would improve with another day
+
+I would expand the evaluation set with real, anonymized support-message examples and add deterministic mocked tests for provider 401, 429, 5xx, timeout, and persistent invalid-output/quarantine paths. The current 8/8 result is encouraging, but eight hand-written cases are too small to represent production traffic.
+
 ## Copyright & Attribution
 
 © 2026 **Yusuf Al Shikh Ahmad**. All rights reserved for the original implementation, configuration, tests, documentation, and project work created in this repository.
